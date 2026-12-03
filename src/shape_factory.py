@@ -4,6 +4,14 @@ from .scene_objects import Cube, Cylinder, Pyramid, SceneObject, Sphere, Transfo
 from .gesture_event import ShapeType
 
 
+SHAPE_CLASSES = {
+    ShapeType.CUBE: Cube,
+    ShapeType.SPHERE: Sphere,
+    ShapeType.CYLINDER: Cylinder,
+    ShapeType.PYRAMID: Pyramid,
+}
+
+
 class ShapeFactory:
     _counts = {
         ShapeType.CUBE: 0,
@@ -25,13 +33,5 @@ class ShapeFactory:
             transform.position = coordinates.copy()
 
         cls._counts[shape_type] += 1
-        n = cls._counts[shape_type]
-        if shape_type is ShapeType.CUBE:
-            return Cube(f"Cube #{n}", transform)
-        if shape_type is ShapeType.SPHERE:
-            return Sphere(f"Sphere #{n}", transform)
-        if shape_type is ShapeType.CYLINDER:
-            return Cylinder(f"Cylinder #{n}", transform)
-        if shape_type is ShapeType.PYRAMID:
-            return Pyramid(f"Pyramid #{n}", transform)
-        raise AssertionError(f"Unhandled shape: {shape_type}")
+        shape_class = SHAPE_CLASSES[shape_type]
+        return shape_class(f"{shape_class.__name__} #{cls._counts[shape_type]}", transform)

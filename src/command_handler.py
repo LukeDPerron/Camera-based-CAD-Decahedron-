@@ -17,6 +17,9 @@ class CommandHandler:
 
         if event.type is GestureType.CREATE_SHAPE:
             shape = event.shape_type or self.next_shape
+            existing_names = {obj.name for obj in self.scene.objects}
             obj = ShapeFactory.create(shape, position=spawn_position)
+            while obj.name in existing_names:
+                obj = ShapeFactory.create(shape, position=spawn_position)
             self.scene.add(obj)
             return

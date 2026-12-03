@@ -1,4 +1,4 @@
-"""Top-center color picker overlay: a droplet toggle button and a palette
+"""Bottom-left color picker overlay: a droplet toggle button and a palette
 page, selected the same way the shape toolbar selects a shape -- hover the
 fingertip over a control and hold for a moment (DwellSelector), not a pinch.
 
@@ -80,31 +80,28 @@ class ColorPanel:
         return hex_to_rgb(self.selected_hex)
 
     def _droplet_rect(self, rect):
-        left, top, fw, _ = rect
-        cx = left + fw / 2
-        half = DROPLET_SIZE / 2
-        y1 = top + 10
-        return (cx - half, y1, cx + half, y1 + DROPLET_SIZE)
+        left, top, _, height = rect
+        x = left + 12
+        bottom = top + height - 12
+        return (x, bottom - DROPLET_SIZE, x + DROPLET_SIZE, bottom)
 
     def _palette_layout(self, rect):
-        left, top, fw, _ = rect
-        _, _, _, droplet_bottom = self._droplet_rect(rect)
+        left, droplet_top, _, _ = self._droplet_rect(rect)
         columns = SWATCH_COLUMNS
         rows = -(-len(PALETTE) // columns)
         grid_w = columns * SWATCH_SIZE + (columns - 1) * SWATCH_GAP
-        x0 = left + fw / 2 - grid_w / 2
-        y0 = droplet_bottom + 36
+        grid_h = rows * SWATCH_SIZE + (rows - 1) * SWATCH_GAP
+        panel_bottom = droplet_top - 8
+        x0 = left + 12
+        y0 = panel_bottom - 12 - grid_h
         swatches = []
         for index, (name, hex_code) in enumerate(PALETTE):
             row, column = divmod(index, columns)
             x = x0 + column * (SWATCH_SIZE + SWATCH_GAP)
             y = y0 + row * (SWATCH_SIZE + SWATCH_GAP)
             swatches.append((name, hex_code, (x, y, x + SWATCH_SIZE, y + SWATCH_SIZE)))
-        grid_h = rows * SWATCH_SIZE + (rows - 1) * SWATCH_GAP
-        bounds = (x0 - 12, droplet_bottom + 8, x0 + grid_w + 12, y0 + grid_h + ARROW_SIZE + 18)
-        arrow = (bounds[2] - ARROW_SIZE - 10, bounds[3] - ARROW_SIZE - 8,
-                 bounds[2] - 10, bounds[3] - 8)
-        return swatches, arrow, bounds
+        bounds = (left, y0 - 28, x0 + grid_w + 12, panel_bottom)
+        return swatches, bounds
 
     # Color-wheel page: disabled for now, needs more work. Kept commented
     # out (not deleted) so it can be picked back up later.
@@ -134,11 +131,7 @@ class ColorPanel:
         if not self.open:
             return None
         if self.page == "palette":
-            swatches, arrow, _ = self._palette_layout(rect)
-            # Forward arrow (-> color wheel) disabled along with that page;
-            # not reachable while it's commented out.
-            # if self._inside(point, arrow):
-            #     return "arrow"
+            swatches, _ = self._palette_layout(rect)
             for name, hex_code, swatch_rect in swatches:
                 if self._inside(point, swatch_rect):
                     return hex_code
@@ -157,7 +150,7 @@ class ColorPanel:
         if not self.open:
             return False
         # Wheel page is disabled; palette is the only page while it's off.
-        _, _, bounds = self._palette_layout(rect)
+        _, bounds = self._palette_layout(rect)
         return self._inside(point, bounds)
 
     def _apply(self, target: str, point: Tuple[float, float], rect) -> None:
@@ -175,6 +168,7 @@ class ColorPanel:
                 if hex_code == target:
                     self.selected_hex = hex_code
                     self.hue, self.saturation, self.value = hex_to_hsv(hex_code)
+                    self.open = False
                     break
         # else:  # color-wheel page -- disabled, see _wheel_layout/_draw_wheel
         #     if target == "arrow":
@@ -221,7 +215,7 @@ class ColorPanel:
         #     self._draw_wheel(canvas, rect, hover, tag)
 
     def _draw_palette(self, canvas, rect, hover, tag):
-        swatches, arrow, bounds = self._palette_layout(rect)
+        swatches, bounds = self._palette_layout(rect)
         bx1, by1, bx2, by2 = bounds
         canvas.create_rectangle(bx1, by1, bx2, by2, fill=PANEL_BG, outline=PANEL_BORDER, tags=tag)
         canvas.create_text((bx1 + bx2) / 2, by1 + 12, text="PRESETS", fill=MUTED,
@@ -234,9 +228,6 @@ class ColorPanel:
             canvas.create_rectangle(sx1, sy1, sx2, sy2, fill=hex_code, outline=outline,
                                     width=width, tags=tag)
             self._draw_dwell_arc(canvas, hex_code, (sx1, sy1, sx2, sy2), tag)
-        # Forward arrow (-> color wheel) disabled along with that page.
-        # self._draw_arrow(canvas, arrow, hover == "arrow", forward=True, tag=tag)
-        # self._draw_dwell_arc(canvas, "arrow", arrow, tag)
 
     # Color-wheel page: disabled for now, needs more work. Kept commented
     # out (not deleted) so it can be picked back up later.

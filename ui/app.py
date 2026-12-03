@@ -17,6 +17,7 @@ if (platform.system() == "Darwin" and platform.machine() == "x86_64"
     )
 
 import tkinter as tk
+from tkinter import filedialog, messagebox
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Thread
@@ -37,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.command_handler import CommandHandler
 from src.gesture_event import GestureEvent, GestureType, ShapeType
 from src.scene import Scene
+from src.scene_file import load_scene, save_scene
 
 from color_panel import ColorPanel, panel_frame_rect
 from colors.shape_color import set_shape_color
@@ -48,6 +50,7 @@ CANVAS = "#0B1016"
 TEXT = "#EDF4F7"
 MUTED = "#95A5B5"
 ACCENT = "#5FE6BE"
+SCENE_FILE_TYPES = [("Decahedron scene", "*.json"), ("All files", "*.*")]
 
 
 class CameraCanvasApp(ctk.CTk):
@@ -90,10 +93,11 @@ class CameraCanvasApp(ctk.CTk):
         self.grid_rowconfigure(1, weight=1)
         self._build_header()
         self._build_workspace()
-        ctk.CTkLabel(
+        self.scene_feedback = ctk.CTkLabel(
             self, text="Local camera preview · No video or images are saved",
             text_color=MUTED, font=ctk.CTkFont(size=12), anchor="w",
-        ).grid(row=2, column=0, sticky="ew", padx=26, pady=(0, 16))
+        )
+        self.scene_feedback.grid(row=2, column=0, sticky="ew", padx=26, pady=(0, 16))
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.bind("<Escape>", lambda _event: self.close())
         self.after(20, self._poll)
@@ -115,7 +119,60 @@ class CameraCanvasApp(ctk.CTk):
             header, text="●  Ready", fg_color=PANEL, text_color=MUTED,
             corner_radius=14, width=116, height=32, font=ctk.CTkFont(size=12),
         )
-        self.status.grid(row=0, column=1, rowspan=2, padx=(20, 0))
+        for column, (label, command) in enumerate(
+            (("Save", self._save_scene), ("Load", self._load_scene)), start=1
+        ):
+            ctk.CTkButton(
+                header, text=label, command=command, width=76, height=32,
+                fg_color=PANEL, hover_color="#344353", text_color=TEXT,
+            ).grid(row=0, column=column, rowspan=2, padx=(8, 0))
+        self.status.grid(row=0, column=3, rowspan=2, padx=(20, 0))
+
+    def _save_scene(self):
+        filename = filedialog.asksaveasfilename(
+            parent=self, title="Save scene", defaultextension=".json",
+            filetypes=SCENE_FILE_TYPES,
+        )
+        if not filename:
+            return
+        try:
+            save_scene(self.scene, Path(filename))
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Could not save scene", str(exc), parent=self)
+            return
+        self.scene_feedback.configure(text=f"Saved scene to {Path(filename).name}")
+
+    def _load_scene(self):
+        filename = filedialog.askopenfilename(
+            parent=self, title="Load scene", filetypes=SCENE_FILE_TYPES,
+        )
+        if not filename:
+            return
+        try:
+            loaded = load_scene(Path(filename))
+        except (OSError, ValueError, RecursionError) as exc:
+            messagebox.showerror("Could not load scene", str(exc), parent=self)
+            return
+        if self.scene.objects and not messagebox.askyesno(
+            "Replace current scene?",
+            "Loading replaces the shapes on the canvas. Replace the current scene?",
+            parent=self,
+        ):
+            return
+        self.scene.objects[:] = loaded.objects
+        self.shape_count = len(loaded.objects)
+        self.shape_message = ""
+        self.interaction.selected.clear()
+        self.interaction.grabbed = False
+        self.interaction.waiting_for_pinky_down = False
+        self.interaction.seated_faces.clear()
+        self._reset_dwell()
+        self.quit_dwell.reset()
+        self.effects.reset()
+        self.color_panel.dwell.reset()
+        self._render_image()
+        self._draw_color_panel()
+        self.scene_feedback.configure(text=f"Loaded scene from {Path(filename).name}")
 
     def _build_workspace(self):
         workspace = ctk.CTkFrame(self, fg_color="transparent")
@@ -383,6 +440,7 @@ class CameraCanvasApp(ctk.CTk):
         self.canvas.coords(self.message_item, width / 2, height / 2)
         self.canvas.itemconfigure(self.message_item, width=max(100, width - 60))
         self._render_image()
+        self._draw_color_panel()
 
     def _render_image(self):
         if self.last_image is None:
